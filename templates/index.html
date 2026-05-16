@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Validador de Transações Financeiras — AFD + AP</title>
+<style>
+  :root {
+    --bg:       #f8f7f4;
+    --surface:  #ffffff;
+    --border:   #e2e0d8;
+    --text:     #1a1a18;
+    --muted:    #6b6a64;
+    --accent:   #1a1a18;
+    --green:    #0F6E56;
+    --green-bg: #E1F5EE;
+    --blue:     #185FA5;
+    --blue-bg:  #E6F1FB;
+    --red:      #A32D2D;
+    --red-bg:   #FCEBEB;
+    --amber:    #854F0B;
+    --amber-bg: #FAEEDA;
+    --radius:   8px;
+    --radius-lg:12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+  
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 24px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 15px; font-weight: 600; }
+  header span { font-size: 12px; color: var(--muted); }
+  .badge-header { background: var(--green-bg); color: var(--green); padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+
+  .layout { display: grid; grid-template-columns: 340px 1fr; height: calc(100vh - 53px); }
+  
+  /* Sidebar */
+  .sidebar { border-right: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; overflow: hidden; }
+  .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); }
+  .sidebar-header h2 { font-size: 13px; font-weight: 600; margin-bottom: 12px; }
+  
+  .form-group { margin-bottom: 10px; }
+  .form-group label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; font-weight: 500; }
+  .form-group input, .form-group select { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; font-family: inherit; background: var(--bg); color: var(--text); }
+  .form-group input:focus { outline: none; border-color: var(--blue); }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  
+  .btn { padding: 8px 14px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; font-size: 12px; cursor: pointer; font-family: inherit; transition: all .15s; color: var(--text); }
+  .btn:hover { background: var(--bg); }
+  .btn-primary { background: var(--text); color: white; border-color: var(--text); }
+  .btn-primary:hover { opacity: .85; background: var(--text); }
+  .btn-danger { background: var(--red-bg); color: var(--red); border-color: var(--red); }
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn-sm { padding: 5px 10px; font-size: 11px; }
+
+  .tx-list { flex: 1; overflow-y: auto; }
+  .tx-item { padding: 10px 16px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background .12s; display: flex; align-items: center; gap: 8px; }
+  .tx-item:hover { background: var(--bg); }
+  .tx-item.active { background: var(--blue-bg); }
+  .tx-id { font-family: monospace; font-size: 11px; color: var(--muted); min-width: 56px; }
+  .tx-val { font-weight: 500; font-size: 13px; flex: 1; }
+  .tx-empty { padding: 24px 16px; text-align: center; color: var(--muted); font-size: 12px; }
+
+  /* Main area */
+  .main { display: flex; flex-direction: column; overflow: hidden; }
+  
+  .tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--surface); padding: 0 20px; }
+  .tab { padding: 10px 16px; font-size: 13px; cursor: pointer; border: none; background: none; color: var(--muted); border-bottom: 2px solid transparent; font-family: inherit; transition: all .15s; }
+  .tab.active { color: var(--text); border-bottom-color: var(--text); font-weight: 500; }
+
+  .tab-content { flex: 1; overflow-y: auto; padding: 20px; display: none; }
+  .tab-content.active { display: block; }
+
+  /* Cards */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 16px 20px; margin-bottom: 14px; }
+  .card-title { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 12px; }
+  .card-sm { background: var(--bg); border-radius: var(--radius); padding: 10px 14px; }
+
+  /* Badges */
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 500; }
+  .badge-initial  { background: var(--amber-bg); color: var(--amber); }
+  .badge-normal   { background: var(--blue-bg);  color: var(--blue); }
+  .badge-accept   { background: var(--green-bg); color: var(--green); }
+  .badge-error    { background: var(--red-bg);   color: var(--red); }
+
+  /* Estado do AFD */
+  .afd-states { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+  .afd-state { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .state-circle { width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; transition: all .3s; background: var(--surface); color: var(--muted); }
+  .state-circle.s-active  { border-color: var(--green); background: var(--green-bg); color: var(--green); }
+  .state-circle.s-error   { border-color: var(--red);   background: var(--red-bg);   color: var(--red); }
+  .state-circle.s-final   { border-width: 3px; }
+  .state-label { font-size: 8px; color: var(--muted); text-align: center; max-width: 46px; line-height: 1.3; }
+  .afd-arrow { font-size: 12px; color: var(--border); margin-bottom: 14px; }
+
+  /* Eventos */
+  .evt-btn { padding: 5px 10px; border-radius: var(--radius); border: 1px solid var(--border); background: transparent; font-size: 11px; cursor: pointer; font-family: monospace; transition: all .12s; }
+  .evt-btn:hover { background: var(--bg); }
+  .evt-btn.evt-ok    { border-color: var(--green); color: var(--green); }
+  .evt-btn.evt-warn  { border-color: var(--amber); color: var(--amber); }
+  .evt-btn.evt-error { border-color: var(--red);   color: var(--red); }
+
+  /* Log */
+  .log { font-family: monospace; font-size: 11px; color: var(--muted); background: var(--bg); border-radius: var(--radius); padding: 10px; max-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--border); }
+  .log-ok   { color: var(--green); }
+  .log-err  { color: var(--red); }
+  .log-warn { color: var(--amber); }
+  .log-info { color: var(--blue); }
+
+  /* Validação */
+  .val-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .val-row:last-child { border-bottom: none; }
+  .val-label { color: var(--muted); flex: 1; }
+  .val-ok  { color: var(--green); font-weight: 500; }
+  .val-err { color: var(--red); font-weight: 500; }
+
+  /* Métricas */
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .metric { background: var(--bg); border-radius: var(--radius); padding: 12px; text-align: center; border: 1px solid var(--border); }
+  .metric-val { font-size: 24px; font-weight: 600; }
+  .metric-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  /* AP / Fraude */
+  .fraud-bar { padding: 10px 16px; border-radius: var(--radius); font-size: 13px; font-weight: 500; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .fraud-ok    { background: var(--green-bg); color: var(--green); }
+  .fraud-warn  { background: var(--amber-bg); color: var(--amber); }
+  .fraud-alert { background: var(--red-bg);   color: var(--red);   }
+
+  .stack-display { font-family: monospace; font-size: 12px; padding: 10px; background: var(--bg); border-radius: var(--radius); min-height: 52px; border: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; }
+  .stack-sym { padding: 2px 8px; border-radius: 4px; background: var(--surface); border: 1px solid var(--border); font-size: 12px; }
+  .stack-sym.topo { background: var(--amber-bg); border-color: var(--amber); color: var(--amber); }
+
+  /* AFD diagrama */
+  .afd-diagram { width: 100%; overflow-x: auto; }
+  .afd-diagram svg { max-width: 100%; }
+
+  /* Historico */
+  .hist-row { display: flex; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .hist-row:last-child { border-bottom: none; }
+  .hist-mono { font-family: monospace; font-size: 11px; }
+  .hist-time { color: var(--muted); font-size: 10px; margin-left: auto; }
+
+  /* Teoria */
+  .theory-block { background: var(--bg); border-radius: var(--radius); padding: 14px; margin-bottom: 10px; font-size: 13px; line-height: 1.7; border-left: 3px solid var(--blue); }
+  .theory-block code { font-family: monospace; background: var(--surface); padding: 1px 5px; border-radius: 3px; font-size: 12px; border: 1px solid var(--border); }
+  .theory-block strong { font-weight: 600; }
+
+  .no-tx { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 200px; color: var(--muted); gap: 8px; }
+
+  @media (max-width: 700px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+    .metrics { grid-template-columns: repeat(2,1fr); }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Validador de Transações Financeiras</h1>
+    <span>Linguagens Formais, Autômatos e Computabilidade</span>
+  </div>
+  <div style="margin-left:auto;display:flex;gap:6px">
+    <span class="badge-header">AFD</span>
+    <span class="badge-header">ER</span>
+    <span class="badge-header">AP</span>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- SIDEBAR: formulário + lista de transações -->
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <h2>Nova Transação</h2>
+      <div class="form-group">
+        <label>Número do Cartão</label>
+        <input id="f-cartao" type="text" placeholder="4111 1111 1111 1111" maxlength="19">
+      </div>
+      <div class="form-group">
+        <label>CPF do Titular</label>
+        <input id="f-cpf" type="text" placeholder="000.000.000-00" maxlength="14">
+      </div>
+      <div class="form-row" style="margin-bottom:10px">
+        <div class="form-group" style="margin-bottom:0">
+          <label>Valor (R$)</label>
+          <input id="f-valor" type="text" placeholder="0,00">
+        </div>
+        <div class="form-group" style="margin-bottom:0">
+          <label>Validade</label>
+          <input id="f-validade" type="text" placeholder="12/28" maxlength="5">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>CVV</label>
+        <input id="f-cvv" type="text" placeholder="123" maxlength="4">
+      </div>
+
+      <div id="val-result" style="margin-bottom:10px;display:none">
+        <div class="card-sm" id="val-campos"></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn" onclick="validarFormato()">Validar</button>
+        <button class="btn btn-primary" onclick="criarTransacao()">+ Criar</button>
+        <button class="btn btn-sm" onclick="demo()">Demo</button>
+        <button class="btn btn-sm" onclick="demoFraude()">Demo fraude</button>
+      </div>
+    </div>
+
+    <div class="tx-list" id="tx-list">
+      <div class="tx-empty">Nenhuma transação criada.<br>Preencha o formulário acima.</div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="tabs">
+      <button class="tab active" onclick="showTab('simulador',this)">Simulador</button>
+      <button class="tab" onclick="showTab('afd-tab',this)">Diagrama AFD</button>
+      <button class="tab" onclick="showTab('fraude-tab',this)">Detector de Fraude</button>
+      <button class="tab" onclick="showTab('teoria-tab',this)">Teoria</button>
+    </div>
+
+    <!-- TAB SIMULADOR -->
+    <div class="tab-content active" id="simulador">
+      <div class="metrics">
+        <div class="metric"><div class="metric-val" id="m-total">0</div><div class="metric-lbl">Total</div></div>
+        <div class="metric"><div class="metric-val" id="m-liq" style="color:var(--green)">0</div><div class="metric-lbl">Liquidadas</div></div>
+        <div class="metric"><div class="metric-val" id="m-err" style="color:var(--red)">0</div><div class="metric-lbl">Negadas/Exp.</div></div>
+        <div class="metric"><div class="metric-val" id="m-fraud" style="color:var(--amber)">0</div><div class="metric-lbl">Alertas fraude</div></div>
+      </div>
+
+      <div id="tx-detail">
+        <div class="card">
+          <div class="no-tx">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+            <span>Selecione ou crie uma transação</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB AFD -->
+    <div class="tab-content" id="afd-tab">
+      <div class="card">
+        <div class="card-title">Autômato Finito Determinístico — M = (Q, Σ, δ, q₀, F)</div>
+        <div class="afd-diagram">
+          <svg viewBox="0 0 700 400" xmlns="http://www.w3.org/2000/svg" style="width:100%">
+            <defs>
+              <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M2 1L8 5L2 9" fill="none" stroke="#888" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+              <marker id="arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M2 1L8 5L2 9" fill="none" stroke="#A32D2D" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+              <marker id="arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M2 1L8 5L2 9" fill="none" stroke="#854F0B" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+              <marker id="arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M2 1L8 5L2 9" fill="none" stroke="#993556" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+            </defs>
+
+            <!-- Fluxo principal -->
+            <!-- q0 -->
+            <circle cx="70" cy="110" r="34" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1.5"/>
+            <text x="70" y="106" text-anchor="middle" font-size="11" font-weight="600" fill="#085041">q0</text>
+            <text x="70" y="120" text-anchor="middle" font-size="9" fill="#0F6E56">Iniciada</text>
+            <!-- start -->
+            <line x1="16" y1="110" x2="34" y2="110" stroke="#888" stroke-width="1" marker-end="url(#arr)"/>
+
+            <!-- q1 -->
+            <circle cx="210" cy="110" r="34" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.5"/>
+            <text x="210" y="106" text-anchor="middle" font-size="11" font-weight="600" fill="#0C447C">q1</text>
+            <text x="210" y="120" text-anchor="middle" font-size="9" fill="#185FA5">Autenticada</text>
+
+            <!-- q2 -->
+            <circle cx="360" cy="110" r="34" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.5"/>
+            <text x="360" y="106" text-anchor="middle" font-size="11" font-weight="600" fill="#0C447C">q2</text>
+            <text x="360" y="120" text-anchor="middle" font-size="9" fill="#185FA5">Autorizada</text>
+
+            <!-- q3 -->
+            <circle cx="510" cy="110" r="34" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.5"/>
+            <text x="510" y="106" text-anchor="middle" font-size="11" font-weight="600" fill="#0C447C">q3</text>
+            <text x="510" y="120" text-anchor="middle" font-size="9" fill="#185FA5">Capturada</text>
+
+            <!-- q4 (aceitação - dupla borda) -->
+            <circle cx="635" cy="110" r="34" fill="#E1F5EE" stroke="#0F6E56" stroke-width="2.5"/>
+            <circle cx="635" cy="110" r="27" fill="none" stroke="#0F6E56" stroke-width="1"/>
+            <text x="635" y="106" text-anchor="middle" font-size="11" font-weight="600" fill="#085041">q4</text>
+            <text x="635" y="120" text-anchor="middle" font-size="9" fill="#0F6E56">Liquidada</text>
+
+            <!-- Setas fluxo principal -->
+            <line x1="104" y1="110" x2="174" y2="110" stroke="#888" stroke-width="1" marker-end="url(#arr)"/>
+            <text x="139" y="100" text-anchor="middle" font-size="9" fill="#888">autenticar</text>
+
+            <line x1="244" y1="110" x2="324" y2="110" stroke="#888" stroke-width="1" marker-end="url(#arr)"/>
+            <text x="284" y="100" text-anchor="middle" font-size="9" fill="#888">autorizar</text>
+
+            <line x1="394" y1="110" x2="474" y2="110" stroke="#888" stroke-width="1" marker-end="url(#arr)"/>
+            <text x="434" y="100" text-anchor="middle" font-size="9" fill="#888">capturar</text>
+
+            <line x1="544" y1="110" x2="599" y2="110" stroke="#888" stroke-width="1" marker-end="url(#arr)"/>
+            <text x="572" y="100" text-anchor="middle" font-size="9" fill="#888">liquidar</text>
+
+            <!-- qN Negada -->
+            <circle cx="145" cy="300" r="30" fill="#FCEBEB" stroke="#A32D2D" stroke-width="1.5"/>
+            <text x="145" y="296" text-anchor="middle" font-size="11" font-weight="600" fill="#791F1F">qN</text>
+            <text x="145" y="310" text-anchor="middle" font-size="9" fill="#A32D2D">Negada</text>
+
+            <!-- qE Expirada -->
+            <circle cx="340" cy="300" r="30" fill="#FAEEDA" stroke="#854F0B" stroke-width="1.5"/>
+            <text x="340" y="296" text-anchor="middle" font-size="11" font-weight="600" fill="#633806">qE</text>
+            <text x="340" y="310" text-anchor="middle" font-size="9" fill="#854F0B">Expirada</text>
+
+            <!-- qS Estornada -->
+            <circle cx="545" cy="300" r="30" fill="#FBEAF0" stroke="#993556" stroke-width="1.5"/>
+            <text x="545" y="296" text-anchor="middle" font-size="11" font-weight="600" fill="#72243E">qS</text>
+            <text x="545" y="310" text-anchor="middle" font-size="9" fill="#993556">Estornada</text>
+
+            <!-- Setas de erro -->
+            <path d="M85 142 Q110 220 120 272" fill="none" stroke="#A32D2D" stroke-width="1" marker-end="url(#arr-r)" opacity=".7"/>
+            <text x="88" y="210" font-size="8" fill="#A32D2D">negar</text>
+
+            <path d="M222 142 Q195 220 168 272" fill="none" stroke="#A32D2D" stroke-width="1" marker-end="url(#arr-r)" opacity=".7"/>
+            <path d="M232 142 Q278 220 316 272" fill="none" stroke="#854F0B" stroke-width="1" marker-end="url(#arr-a)" opacity=".7"/>
+            <text x="278" y="210" font-size="8" fill="#854F0B">expirar</text>
+
+            <path d="M345 142 Q342 220 342 272" fill="none" stroke="#A32D2D" stroke-width="1" marker-end="url(#arr-r)" opacity=".6"/>
+            <path d="M358 142 Q360 220 362 272" fill="none" stroke="#854F0B" stroke-width="1" marker-end="url(#arr-a)" opacity=".6"/>
+
+            <path d="M492 142 Q520 220 523 272" fill="none" stroke="#993556" stroke-width="1" marker-end="url(#arr-p)" opacity=".7"/>
+            <text x="524" y="215" font-size="8" fill="#993556">estornar</text>
+            <path d="M617 142 Q590 220 570 272" fill="none" stroke="#993556" stroke-width="1" marker-end="url(#arr-p)" opacity=".7"/>
+
+            <!-- Legenda -->
+            <rect x="20" y="355" width="660" height="38" rx="6" fill="#f8f7f4" stroke="#e2e0d8"/>
+            <circle cx="55" cy="374" r="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="1.5"/>
+            <text x="70" y="378" font-size="10" fill="#6b6a64">Estado inicial</text>
+            <circle cx="170" cy="374" r="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="2.5"/>
+            <circle cx="170" cy="374" r="5" fill="none" stroke="#0F6E56" stroke-width="1"/>
+            <text x="185" y="378" font-size="10" fill="#6b6a64">Aceitação (F)</text>
+            <circle cx="295" cy="374" r="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="1.5"/>
+            <text x="310" y="378" font-size="10" fill="#6b6a64">Intermediário</text>
+            <circle cx="420" cy="374" r="8" fill="#FCEBEB" stroke="#A32D2D" stroke-width="1.5"/>
+            <text x="435" y="378" font-size="10" fill="#6b6a64">Erro/Rejeição</text>
+            <text x="580" y="378" font-size="9" fill="#6b6a64">δ: Q × Σ → Q</text>
+          </svg>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Tabela de Transições δ</div>
+        <div id="delta-table"></div>
+      </div>
+    </div>
+
+    <!-- TAB FRAUDE -->
+    <div class="tab-content" id="fraude-tab">
+      <div class="fraud-bar fraud-ok" id="fraud-bar">
+        ✓ Sistema monitorando — nenhum padrão suspeito
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+        <div class="card">
+          <div class="card-title">Simular Transação Avulsa</div>
+          <div class="form-group">
+            <label>Tipo</label>
+            <select id="ap-tipo" onchange="apTipoChange()">
+              <option value="micro">Microtransação (< R$ 50)</option>
+              <option value="normal">Normal (R$ 50–999)</option>
+              <option value="macro">Macrotransação (> R$ 1.000)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Valor (R$)</label>
+            <input id="ap-valor" type="number" value="25" min="0.01" step="0.01">
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary btn-sm" onclick="apProcessar()">Processar</button>
+            <button class="btn btn-sm" onclick="apResetar()">Resetar AP</button>
+            <button class="btn btn-sm" onclick="simularAtaque()">Simular ataque</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Estado do AP</div>
+          <div style="margin-bottom:8px">
+            <span style="font-size:12px;color:var(--muted)">Estado: </span>
+            <strong id="ap-estado">s0 — Monitorando</strong>
+          </div>
+          <div class="card-title" style="margin-top:10px">Pilha Γ (topo → fundo)</div>
+          <div class="stack-display" id="ap-pilha">Pilha vazia</div>
+          <div style="font-size:10px;color:var(--muted);margin-top:4px">
+            Z₀ = fundo da pilha &nbsp;|&nbsp; μ = microtransação acumulada
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Log do Autômato com Pilha</div>
+        <div class="log" id="ap-log"></div>
+      </div>
+    </div>
+
+    <!-- TAB TEORIA -->
+    <div class="tab-content" id="teoria-tab">
+      <div class="card">
+        <div class="card-title">Hierarquia de Chomsky — posicionamento dos modelos</div>
+        <svg viewBox="0 0 660 190" style="width:100%;margin-bottom:8px">
+          <rect x="10" y="8" width="640" height="174" rx="12" fill="#FAEEDA" stroke="#BA7517" stroke-width="0.5"/>
+          <text x="330" y="26" text-anchor="middle" font-size="11" font-weight="600" fill="#633806">Tipo 0 — Irrestrita (Máquina de Turing)</text>
+          <rect x="34" y="34" width="592" height="136" rx="10" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.5"/>
+          <text x="330" y="52" text-anchor="middle" font-size="11" font-weight="600" fill="#085041">Tipo 1 — Sensível ao Contexto</text>
+          <rect x="68" y="60" width="524" height="98" rx="8" fill="#E6F1FB" stroke="#185FA5" stroke-width="0.5"/>
+          <text x="330" y="78" text-anchor="middle" font-size="11" font-weight="600" fill="#0C447C">Tipo 2 — Livre de Contexto (Autômato com Pilha)</text>
+          <text x="330" y="93" text-anchor="middle" font-size="10" fill="#185FA5">→ Detector de fraude por card testing</text>
+          <rect x="110" y="102" width="440" height="46" rx="6" fill="#EAF3DE" stroke="#3B6D11" stroke-width="0.5"/>
+          <text x="330" y="122" text-anchor="middle" font-size="11" font-weight="600" fill="#27500A">Tipo 3 — Regular (AFD / Expressão Regular)</text>
+          <text x="330" y="138" text-anchor="middle" font-size="10" fill="#3B6D11">→ Validação de formato dos dados &nbsp;&nbsp; → Ciclo de vida da transação (AFD)</text>
+        </svg>
+      </div>
+      <div class="card">
+        <div class="card-title">1. Gramática Regular → Validação de campos</div>
+        <div class="theory-block">
+          <strong>Justificativa:</strong> Campos como número de cartão, CPF e validade são strings planas sem aninhamento — pertencem à classe das linguagens regulares (Tipo 3). Autômatos finitos (via ER) são o modelo mínimo suficiente.<br><br>
+          <strong>Cartão:</strong> <code>/^\d{4}( \d{4}){3}$/</code> + Algoritmo de Luhn<br>
+          <strong>CPF:</strong> <code>/^\d{3}\.\d{3}\.\d{3}-\d{2}$/</code> + dois dígitos verificadores<br>
+          <strong>Validade:</strong> <code>/^(0[1-9]|1[0-2])\/\d{2}$/</code> → mês 01–12 e data futura<br>
+          <strong>CVV:</strong> <code>/^\d{3,4}$/</code> &nbsp; | &nbsp; <strong>Valor:</strong> <code>/^\d+(,\d{2})?$/</code>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">2. AFD → Ciclo de vida da transação</div>
+        <div class="theory-block">
+          <strong>Definição formal:</strong> M = (Q, Σ, δ, q₀, F)<br>
+          <code>Q = {q0, q1, q2, q3, q4, qN, qE, qS}</code><br>
+          <code>Σ = {autenticar, autorizar, capturar, liquidar, negar, expirar, estornar}</code><br>
+          <code>q₀ = q0</code> (Iniciada) &nbsp; | &nbsp; <code>F = {q4}</code> (Liquidada)<br><br>
+          <strong>Por que AFD e não AFND?</strong> Cada evento financeiro leva a exatamente um estado destino — não há ambiguidade. O determinismo garante rastreabilidade total para auditoria (BACEN, PCI-DSS).
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">3. Autômato com Pilha → Detecção de card testing</div>
+        <div class="theory-block">
+          <strong>Definição formal:</strong> M_AP = (Q, Σ, Γ, δ, q₀, Z₀, F)<br>
+          <code>Q = {s0, s1, s_fraude}</code> &nbsp; | &nbsp; <code>Γ = {Z₀, μ}</code><br><br>
+          <strong>Por que não AFD?</strong> Pelo Lema do Bombeamento, a linguagem <em>"N micros seguidas de 1 macro"</em> não é regular — um AFD não consegue contar as microtransações. O AP usa a pilha como memória de contagem.<br><br>
+          <strong>Por que não Máquina de Turing?</strong> O padrão tem estrutura de linguagem livre de contexto — MT seria superpotente e desnecessária. Usamos o modelo mínimo (AP) que resolve o problema, seguindo o princípio de minimalidade teórica.
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let txAtiva = null;
+let fraudeAlertas = 0;
+
+// Formatação
+document.getElementById('f-cartao').addEventListener('input', function() {
+  let v = this.value.replace(/\D/g,'').slice(0,16);
+  this.value = v.replace(/(\d{4})(?=\d)/g,'$1 ');
+});
+document.getElementById('f-cpf').addEventListener('input', function() {
+  let v = this.value.replace(/\D/g,'').slice(0,11);
+  if(v.length>9)      v = v.replace(/^(\d{3})(\d{3})(\d{3})(\d{0,2}).*/,'$1.$2.$3-$4');
+  else if(v.length>6) v = v.replace(/^(\d{3})(\d{3})(\d{0,3}).*/,'$1.$2.$3');
+  else if(v.length>3) v = v.replace(/^(\d{3})(\d{0,3}).*/,'$1.$2');
+  this.value = v;
+});
+document.getElementById('f-validade').addEventListener('input', function() {
+  let v = this.value.replace(/\D/g,'').slice(0,4);
+  if(v.length > 2) v = v.slice(0,2)+'/'+v.slice(2);
+  this.value = v;
+});
+
+function showTab(id, btn) {
+  document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+  if(id === 'afd-tab') carregarDeltaTable();
+}
+
+function demo() {
+  document.getElementById('f-cartao').value  = '4111 1111 1111 1111';
+  document.getElementById('f-cpf').value     = '529.982.247-25';
+  document.getElementById('f-valor').value   = '250,00';
+  document.getElementById('f-validade').value= '12/28';
+  document.getElementById('f-cvv').value     = '123';
+}
+function demoFraude() {
+  document.getElementById('f-cartao').value  = '4111 1111 1111 1111';
+  document.getElementById('f-cpf').value     = '529.982.247-25';
+  document.getElementById('f-valor').value   = '15,00';
+  document.getElementById('f-validade').value= '12/28';
+  document.getElementById('f-cvv').value     = '123';
+}
+
+async function validarFormato() {
+  const res = await fetch('/api/validar', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      cartao:   document.getElementById('f-cartao').value,
+      cpf:      document.getElementById('f-cpf').value,
+      valor:    document.getElementById('f-valor').value,
+      validade: document.getElementById('f-validade').value,
+      cvv:      document.getElementById('f-cvv').value,
+    })
+  });
+  const data = await res.json();
+  const el = document.getElementById('val-campos');
+  el.innerHTML = data.campos.map(c => `
+    <div class="val-row">
+      <span class="val-label">${c.campo}</span>
+      <span class="${c.valido?'val-ok':'val-err'}">${c.mensagem}</span>
+    </div>`).join('');
+  document.getElementById('val-result').style.display = 'block';
+}
+
+async function criarTransacao() {
+  const res = await fetch('/api/transacao', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      cartao:   document.getElementById('f-cartao').value,
+      cpf:      document.getElementById('f-cpf').value,
+      valor:    document.getElementById('f-valor').value,
+      validade: document.getElementById('f-validade').value,
+      cvv:      document.getElementById('f-cvv').value,
+    })
+  });
+  const data = await res.json();
+  if(!data.ok) {
+    const el = document.getElementById('val-campos');
+    el.innerHTML = data.campos.map(c => `
+      <div class="val-row">
+        <span class="val-label">${c.campo}</span>
+        <span class="${c.valido?'val-ok':'val-err'}">${c.mensagem}</span>
+      </div>`).join('');
+    document.getElementById('val-result').style.display = 'block';
+    return;
+  }
+  if(data.evento_ap && data.evento_ap.fraude) {
+    fraudeAlertas++;
+  }
+  atualizarAP(data.ap);
+  await carregarTransacoes();
+  selecionarTx(data.transacao);
+}
+
+async function carregarTransacoes() {
+  const res = await fetch('/api/transacoes');
+  const data = await res.json();
+  const el = document.getElementById('tx-list');
+  if(!data.transacoes.length) {
+    el.innerHTML = '<div class="tx-empty">Nenhuma transação criada.<br>Preencha o formulário acima.</div>';
+  } else {
+    el.innerHTML = data.transacoes.map(t => `
+      <div class="tx-item ${txAtiva&&txAtiva.id===t.id?'active':''}" onclick="selecionarTxId('${t.id}')">
+        <span class="tx-id">${t.id}</span>
+        <span class="tx-val">R$ ${t.valor.toLocaleString('pt-BR',{minimumFractionDigits:2})}</span>
+        <span class="badge badge-${t.estado_tipo}">${t.estado_label}</span>
+      </div>`).join('');
+  }
+  const s = data.estatisticas;
+  document.getElementById('m-total').textContent = s.total;
+  document.getElementById('m-liq').textContent   = s.liquidadas;
+  document.getElementById('m-err').textContent   = s.negadas + s.expiradas;
+  document.getElementById('m-fraud').textContent = fraudeAlertas;
+}
+
+async function selecionarTxId(id) {
+  const res = await fetch(`/api/transacao/${id}`);
+  const data = await res.json();
+  selecionarTx(data.transacao);
+  await carregarTransacoes();
+}
+
+function selecionarTx(tx) {
+  txAtiva = tx;
+  renderDetail(tx);
+  // atualiza seleção visual
+  document.querySelectorAll('.tx-item').forEach(el => {
+    el.classList.toggle('active', el.querySelector('.tx-id')?.textContent === tx.id);
+  });
+}
+
+function renderDetail(tx) {
+  const MAIN  = ['q0','q1','q2','q3','q4'];
+  const ERRS  = ['qN','qE','qS'];
+  const BADGE = {q0:'initial',q1:'normal',q2:'normal',q3:'normal',q4:'accept',qN:'error',qE:'error',qS:'error'};
+
+  const STATE_NAMES = {q0:'Iniciada',q1:'Autenticada',q2:'Autorizada',q3:'Capturada',q4:'Liquidada',qN:'Negada',qE:'Expirada',qS:'Estornada'};
+  const stateCircle = (s) => {
+    const isActive = tx.estado === s;
+    const isErr    = ERRS.includes(s);
+    const cls = isActive ? (isErr?'s-active s-error':'s-active') : '';
+    const final = s === 'q4' ? 's-final' : '';
+    return `<div class="afd-state">
+      <div class="state-circle ${cls} ${final}">${s}</div>
+      <div class="state-label">${STATE_NAMES[s]}</div>
+    </div>`;
+  };
+
+  const EVT_CLS = {autenticar:'evt-ok',autorizar:'evt-ok',capturar:'evt-ok',liquidar:'evt-ok',negar:'evt-error',expirar:'evt-warn',estornar:'evt-warn'};
+
+  const evts = tx.eventos_disponiveis.length
+    ? tx.eventos_disponiveis.map(e=>`<button class="evt-btn ${EVT_CLS[e]||''}" onclick="dispararEvento('${tx.id}','${e}')">${e}</button>`).join('')
+    : '<span style="font-size:12px;color:var(--muted)">Estado terminal</span>';
+
+  const hist = tx.historico.length
+    ? tx.historico.map(h=>`
+        <div class="hist-row">
+          <span class="hist-mono">δ(${h.de}, ${h.evento}) → ${h.para}</span>
+          <span class="badge badge-${BADGE[h.para]||'normal'}">${h.para_label}</span>
+          <span class="hist-time">${h.timestamp.slice(11)}</span>
+        </div>`).join('')
+    : '<div style="font-size:12px;color:var(--muted);padding:4px 0">Nenhum evento disparado ainda</div>';
+
+  document.getElementById('tx-detail').innerHTML = `
+    <div class="card">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+        <span style="font-weight:600;font-size:15px">${tx.id}</span>
+        <span>R$ ${tx.valor.toLocaleString('pt-BR',{minimumFractionDigits:2})}</span>
+        <span>${tx.cartao}</span>
+        <span class="badge badge-${BADGE[tx.estado]}">${tx.estado_label}</span>
+      </div>
+
+      <div class="card-title">Estado no AFD</div>
+      <div class="afd-states" style="margin-bottom:12px">
+        ${MAIN.map((s,i)=>stateCircle(s)+(i<4?'<div class="afd-arrow">→</div>':'')).join('')}
+      </div>
+      <div class="afd-states">
+        ${ERRS.map(s=>stateCircle(s)).join('<div style="width:16px"></div>')}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Disparar Evento</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${evts}</div>
+      <div class="log" id="detail-log"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Histórico de Transições</div>
+      ${hist}
+    </div>
+  `;
+}
+
+async function dispararEvento(txId, evento) {
+  const res = await fetch(`/api/transacao/${txId}/evento`, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({evento})
+  });
+  const data = await res.json();
+  const log = document.getElementById('detail-log');
+  const d = document.createElement('div');
+  d.textContent = data.ok ? data.transicao : data.erro;
+  d.className   = data.ok ? (data.aceita?'log-ok':'log-info') : 'log-err';
+  log?.appendChild(d);
+  log && (log.scrollTop = log.scrollHeight);
+
+  if(data.ok) {
+    selecionarTx(data.transacao);
+    await carregarTransacoes();
+  }
+}
+
+// AFD tabela delta
+async function carregarDeltaTable() {
+  const res  = await fetch('/api/afd/definicao');
+  const data = await res.json();
+  const estados = data.Q;
+  const eventos = data.Sigma;
+  let html = `<table style="width:100%;border-collapse:collapse;font-size:12px">
+    <thead><tr>
+      <th style="padding:6px 10px;text-align:left;border-bottom:1px solid var(--border);color:var(--muted)">Estado / Evento</th>
+      ${eventos.map(e=>`<th style="padding:6px 8px;border-bottom:1px solid var(--border);color:var(--muted);font-weight:500">${e}</th>`).join('')}
+    </tr></thead><tbody>`;
+  estados.forEach(q => {
+    html += `<tr>
+      <td style="padding:6px 10px;font-family:monospace;font-weight:600;border-bottom:1px solid var(--border)">${q} <span style="font-weight:400;color:var(--muted);font-family:sans-serif">${data.labels[q]}</span></td>
+      ${eventos.map(e => {
+        const dest = data.delta[q]?.[e];
+        return `<td style="padding:6px 8px;border-bottom:1px solid var(--border);text-align:center;font-family:monospace">${dest||'—'}</td>`;
+      }).join('')}
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('delta-table').innerHTML = html;
+}
+
+// AP
+function apTipoChange() {
+  const tipo = document.getElementById('ap-tipo').value;
+  const val  = {micro:25, normal:200, macro:2000}[tipo];
+  document.getElementById('ap-valor').value = val;
+}
+
+async function apProcessar() {
+  const val = document.getElementById('ap-valor').value;
+  const res = await fetch('/api/fraude/processar', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({valor: parseFloat(val)})
+  });
+  const data = await res.json();
+  atualizarAP(data.ap);
+  adicionarLogAP(data.evento);
+  if(data.evento.fraude) { fraudeAlertas++; await carregarTransacoes(); }
+}
+
+async function apResetar() {
+  await fetch('/api/fraude/resetar', {method:'POST'});
+  const res = await fetch('/api/fraude/estado');
+  const data = await res.json();
+  atualizarAP(data.ap);
+  adicionarLogAP({mensagem:'Sistema resetado — pilha esvaziada, estado retornado a s0.', fraude:false, tipo:'info'});
+}
+
+async function simularAtaque() {
+  await apResetar();
+  const passos = [
+    {tipo:'micro',valor:12}, {tipo:'micro',valor:8},
+    {tipo:'micro',valor:19}, {tipo:'macro',valor:3500}
+  ];
+  for(let i=0;i<passos.length;i++) {
+    setTimeout(async () => {
+      document.getElementById('ap-tipo').value = passos[i].tipo;
+      document.getElementById('ap-valor').value = passos[i].valor;
+      await apProcessar();
+    }, i * 900);
+  }
+}
+
+function atualizarAP(ap) {
+  const estados = {s0:'s0 — Monitorando', s1:`s1 — Suspeito (${ap.micros_na_pilha} micros acumuladas)`, s_fraude:'s_fraude — FRAUDE DETECTADA'};
+  document.getElementById('ap-estado').textContent = estados[ap.estado] || ap.estado;
+
+  const pilhaEl = document.getElementById('ap-pilha');
+  if(!ap.pilha || ap.pilha.length === 0) {
+    pilhaEl.textContent = 'Pilha vazia';
+  } else {
+    pilhaEl.innerHTML = ap.pilha.map((s,i)=>`<span class="stack-sym ${i===0?'topo':''}">${s}${i===0?' ← topo':''}</span>`).join('');
+  }
+
+  const bar = document.getElementById('fraud-bar');
+  if(ap.estado === 's_fraude') {
+    bar.className = 'fraud-bar fraud-alert';
+    bar.textContent = '🚨 ALERTA: Padrão de card testing detectado! Transação bloqueada.';
+  } else if(ap.micros_na_pilha >= ap.limiar) {
+    bar.className = 'fraud-bar fraud-warn';
+    bar.textContent = `⚠ Atenção: ${ap.micros_na_pilha} microtransações acumuladas — aguardando macrotransação`;
+  } else {
+    bar.className = 'fraud-bar fraud-ok';
+    bar.textContent = '✓ Sistema monitorando — nenhum padrão suspeito';
+  }
+}
+
+function adicionarLogAP(evt) {
+  const log = document.getElementById('ap-log');
+  const d = document.createElement('div');
+  d.textContent = evt.mensagem || JSON.stringify(evt);
+  d.className = evt.fraude ? 'log-err' : evt.tipo==='macro'&&!evt.fraude ? 'log-ok' : evt.tipo==='micro' ? 'log-warn' : 'log-info';
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+}
+
+// Init
+carregarTransacoes();
+</script>
+</body>
+</html>
